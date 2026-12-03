@@ -1,68 +1,180 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import PublicHeader from "../components/layout/PublicHeader";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
 
 export default function Home() {
+  const router = useRouter();
+  const [message, setMessage] = useState("");
+
+  function handleLogin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    router.push("/dashboard");
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+    <div className="flex min-h-dvh flex-col bg-white text-slate-900">
+      {/* Top navigation */}
+      <PublicHeader />
+
+      <main className="grid flex-1 lg:grid-cols-2">
+        {/* Left welcome panel */}
+        <section
+  className="flex items-center justify-center bg-cover bg-center bg-no-repeat px-6 py-12 sm:px-12 lg:py-20"
+  style={{
+    backgroundImage:
+      "linear-gradient(rgba(119, 22, 14, 0.3), rgba(119, 22, 14, 0.3)), url('/images/login-bg.png')",
+  }}
+>
+          <div className="w-full max-w-lg rounded-2xl bg-oaeg-red-dark/70 p-8 text-center sm:p-12">
+            <p className="text-sm font-semibold uppercase tracking-widest text-oaeg-gold">
+              OAEG Student Chapter
+            </p>
+
+            {/*two flex logos*/} 
+            <div className="mt-5 flex items-center justify-center gap-6">
+
+              {/*ac logo*/}
+              <Image
+                src="/images/logo_ac.png"
+                alt="OAEG Student Chapter logo"
+                width={100}
+                height={100}
+                className="h-[100px] w-[100px] object-contain"
+              />
+
+              {/*oaeg logo*/}
+              <Image
+                src="/images/oaeg-logo.png"
+                alt="OAEG logo"
+                width={100}
+                height={100}
+                className="h-[100px] w-[100px] object-contain"
+              />
+
+            </div>
+
+            <p className="mt-6 text-base leading-8 text-white/85">
+              Stay connected with fellow members, grow together, and make a lasting impact as one OAEG community
+            </p>
+
+            <div className="mt-8 border-t border-white/20 pt-6">
+              <p className="text-sm font-medium text-oaeg-gold">
+                Your membership. Your community.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* Right login panel */}
+        <section
+          aria-labelledby="login-heading"
+          className="flex items-center justify-center px-6 py-12 sm:px-12 lg:py-20"
+        >
+          <div className="w-full max-w-md">
+            <h2
+              id="login-heading"
+              className="text-3xl font-semibold text-oaeg-red sm:text-4xl"
             >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+              Welcome back
+            </h2>
+
+            <p className="mt-3 leading-7 text-slate-600">
+              Log in to your OAEG student account.
+            </p>
+
+            <form onSubmit={handleLogin} className="mt-9 space-y-6">
+              <div>
+                <label
+                  htmlFor="email"
+                  className="mb-2 block text-sm font-medium"
+                >
+                  Email address
+                </label>
+
+                <input
+                  id="email"
+                  name="email"
+                  type="email"
+                  autoComplete="username"
+                  placeholder="Enter your email address"
+                  required
+                  className="w-full rounded-lg border border-slate-300 bg-slate-50 px-4 py-3 text-base outline-none transition focus:border-oaeg-red focus:ring-2 focus:ring-oaeg-red/20"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="password"
+                  className="mb-2 block text-sm font-medium"
+                >
+                  Password
+                </label>
+
+                <input
+                  id="password"
+                  name="password"
+                  type="password"
+                  autoComplete="current-password"
+                  placeholder="Enter your password"
+                  required
+                  className="w-full rounded-lg border border-slate-300 bg-slate-50 px-4 py-3 text-base outline-none transition focus:border-oaeg-red focus:ring-2 focus:ring-oaeg-red/20"
+                />
+              </div>
+
+              <div className="text-right">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMessage(
+                      "Password reset is not connected in this frontend preview."
+                    )
+                  }
+                  className="cursor-pointer text-sm font-medium text-oaeg-red underline-offset-4 hover:underline"
+                >
+                  Forgot password?
+                </button>
+              </div>
+
+              <button
+                type="submit"
+                className="w-full cursor-pointer rounded-lg bg-oaeg-red px-4 py-3 font-semibold text-white transition hover:bg-oaeg-red-dark focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-oaeg-red"
+              >
+                Log in
+              </button>
+
+              {message && (
+                <p role="status" className="text-sm leading-6 text-slate-600">
+                  {message}
+                </p>
+              )}
+            </form>
+
+            <div className="mt-6 text-center">
+              <p className="text-sm text-slate-600">
+                Don&apos;t have an account?{" "}
+                <Link
+                  href="/register"
+                  className="font-semibold text-oaeg-red underline-offset-4 hover:underline"
+                >
+                  Create an account
+                </Link>
+              </p>
+
+            </div>
+
+            <div className="mt-8 border-t border-slate-200 pt-6">
+               <a
+                href="https://oaeg.lk"
+                className="text-sm font-medium underline-offset-4 hover:underline"
+              ><center>Visit OAEG.lk</center>
+              </a>
+            </div>
+          </div>
+        </section>
       </main>
     </div>
   );

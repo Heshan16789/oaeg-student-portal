@@ -24,3 +24,9 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+@theme inline {
+  --color-oaeg-red: #77160e;
+  --color-oaeg-red-dark: #5c100a;
+  --color-oaeg-gold: #f3c65b;
+}
