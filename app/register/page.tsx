@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import PublicHeader from "../../components/layout/PublicHeader";
+import { createClient } from "../../lib/supabase/client";
 
 type FormValues = {
   fullName: string;
@@ -249,6 +250,7 @@ export default function RegisterPage() {
   const [error, setError] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   const isReview = step === steps.length - 1;
   const progress = Math.round(((step + 1) / steps.length) * 100);
@@ -267,7 +269,7 @@ export default function RegisterPage() {
     setError("");
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
 
@@ -295,14 +297,66 @@ export default function RegisterPage() {
       return;
     }
 
-    // Frontend preview only. No account or application is created.
-    // Do not store passwords in localStorage or sessionStorage.
-    setValues((previous) => ({
-      ...previous,
-      password: "",
-      confirmPassword: "",
-    }));
-    setShowPreview(true);
+    setSubmitting(true);
+    try {
+      const supabase = createClient();
+
+      const { data, error: signUpError } = await supabase.auth.signUp({
+        email: values.email.trim().toLowerCase(),
+        password: values.password,
+        options: {
+          emailRedirectTo: `${window.location.origin}/auth/callback`,
+          data: {
+            full_name: values.fullName.trim(),
+            name_with_initials: values.initialsName.trim(),
+            preferred_name: values.preferredName.trim() || null,
+            mobile_number: values.mobile.trim(),
+            school_admission_number:
+              values.schoolAdmissionNumber.trim() || null,
+            al_year: values.alYear.trim(),
+            membership_id: values.membershipId.trim() || null,
+            university: values.university.trim(),
+            degree: values.degree.trim(),
+            study_year: values.studyYear.trim(),
+            specializations: values.specializations.trim(),
+          },
+        },
+      });
+
+      if (signUpError) {
+        throw signUpError;
+      }
+
+      if (!data.user) {
+        throw new Error(
+          "Supabase did not return a user. Please try again."
+        );
+      }
+
+      // With email-enumeration protection, an existing email can
+      // produce a user response with no identities. Do not show success.
+      if (data.user.identities?.length === 0) {
+        throw new Error(
+          "An account may already exist with this email address. Please sign in or use Forgot password."
+        );
+      }
+
+      setValues((previous) => ({
+        ...previous,
+        password: "",
+        confirmPassword: "",
+      }));
+      setShowPreview(true);
+    } catch (submissionError) {
+      console.error("Registration failed:", submissionError);
+      setError(
+        submissionError instanceof Error
+          ? submissionError.message
+          : "Registration failed. Please try again."
+      );
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   if (showPreview) {
@@ -312,8 +366,8 @@ export default function RegisterPage() {
 
         <main className="flex flex-1 items-center justify-center px-6 py-12">
           <section className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-8 text-center sm:p-10">
-            <span className="inline-block rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900">
-              Frontend preview
+            <span className="inline-block rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-900">
+              Registration submitted
             </span>
 
             <div
@@ -324,18 +378,15 @@ export default function RegisterPage() {
             </div>
 
             <h1 className="mt-5 text-2xl font-semibold text-oaeg-red">
-              Pending approval preview
+              Check your email
             </h1>
 
             <p className="mt-4 leading-7 text-slate-600">
-              After registration is connected, applicants will verify their
-              email and wait for an administrator to approve their OAEG
-              membership.
+              Your account has been created. Please verify your email using the link we sent. Your OAEG application will remain pending until an administrator reviews it.
             </p>
 
             <p className="mt-4 rounded-lg bg-slate-50 p-4 text-sm leading-6 text-slate-600">
-              No account was created, no application was saved, and no email
-              was sent in this preview.
+              You can sign in after verifying your email. Portal access will be available after an administrator approves your application.
             </p>
 
             <Link
@@ -573,9 +624,8 @@ export default function RegisterPage() {
                     </span>
                   </label>
 
-                  <p className="rounded-lg bg-amber-50 p-4 text-sm leading-6 text-amber-900">
-                    Frontend preview: this form does not save your details
-                    or create an account yet.
+                  <p className="rounded-lg bg-slate-50 p-4 text-sm leading-6 text-slate-600">
+                    Your password is sent securely to Supabase Auth and is never stored in the application table. Your membership application will be submitted with pending status.
                   </p>
                 </div>
               )}
@@ -609,9 +659,10 @@ export default function RegisterPage() {
 
                 <button
                   type="submit"
-                  className="cursor-pointer rounded-full bg-oaeg-gold px-6 py-3 text-sm font-semibold text-oaeg-red shadow-sm transition hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-oaeg-red"
+                  disabled={submitting}
+                  className="cursor-pointer rounded-full bg-oaeg-gold px-6 py-3 text-sm font-semibold text-oaeg-red shadow-sm transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-oaeg-red"
                 >
-                  {isReview ? "Preview submission →" : "Next →"}
+                  {isReview ? (submitting ? "Submitting..." : "Submit application →") : "Next →"}
                 </button>
               </div>
             </form>

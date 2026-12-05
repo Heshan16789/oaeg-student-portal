@@ -1,8 +1,12 @@
+
 "use client";
 
-import { useState, type ChangeEvent } from "react";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { createClient } from "../../lib/supabase/client";
 import Image from "next/image";
 import MemberDirectory from "../../components/MemberDirectory";
+import AdminDashboard from "./admin/AdminDashboard";
 
 type Section =
   | "Dashboard"
@@ -10,20 +14,26 @@ type Section =
   | "Member directory"
   | "My contributions";
 
-const profile = {
-  fullName: "Heshan Warnasiri",
-  initialsName: "Not provided",
-  preferredName: "Heshan",
-  mobile: "Not provided",
-  schoolAdmissionNumber: "Not provided",
-  alYear: "Not provided",
-  membershipId: "OAEG-ST-001",
-  university: "University of Ruhuna",
-  degree: "Computer Engineering",
-  studyYear: "Not provided",
-  specializations: "Not provided",
-  email: "heshan@example.com",
-  membershipStatus: "Active",
+type StudentProfile = {
+  fullName: string;
+  preferredName: string;
+  email: string;
+  university: string;
+  degree: string;
+  studyYear: string;
+  specializations: string;
+  linkedinUrl: string;
+};
+
+const emptyProfile: StudentProfile = {
+  fullName: "",
+  preferredName: "",
+  email: "",
+  university: "",
+  degree: "",
+  studyYear: "",
+  specializations: "",
+  linkedinUrl: "",
 };
 
 const navigation: { label: Section; icon: string }[] = [
@@ -66,47 +76,341 @@ const contributions = [
 
 export default function DashboardPage() {
   const [section, setSection] = useState<Section>("Dashboard");
+  const [profile, setProfile] = useState<StudentProfile>(emptyProfile);
   const [profilePicture, setProfilePicture] = useState<string | null>(null);
+  const [accessChecked, setAccessChecked] = useState(false);
+  const [isAdministrator, setIsAdministrator] = useState(false);
+  const [userId, setUserId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [loadingProfile, setLoadingProfile] = useState(true);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
 
-  function handleProfilePictureChange(
-    event: ChangeEvent<HTMLInputElement>,
+  const router = useRouter();
+
+  useEffect(() => {
+    let active = true;
+    const supabase = createClient();
+
+    async function verifyPortalAccess() {
+      try {
+        const {
+          data: { user },
+          error: userError,
+        } = await supabase.auth.getUser();
+
+        if (userError || !user) {
+          if (active) router.replace("/");
+          return;
+        }
+
+        if (active) setUserId(user.id);
+
+        const { data: adminStatus, error: adminError } =
+          await supabase.rpc("is_current_user_admin");
+
+        if (adminError) {
+          console.error("Admin access check failed:", adminError);
+          await supabase.auth.signOut();
+          if (active) router.replace("/");
+          return;
+        }
+
+        if (adminStatus === true) {
+          if (active) {
+            setIsAdministrator(true);
+            setAccessChecked(true);
+          }
+          return;
+        }
+
+        const { data: memberProfile, error: profileError } =
+          await supabase
+            .from("profiles")
+            .select("approval_status")
+            .eq("id", user.id)
+            .single();
+
+        if (
+          profileError ||
+          memberProfile?.approval_status !== "approved"
+        ) {
+          await supabase.auth.signOut();
+          if (active) router.replace("/");
+          return;
+        }
+
+        if (active) {
+          setIsAdministrator(false);
+          setAccessChecked(true);
+        }
+      } catch (err) {
+        console.error("Portal access verification failed:", err);
+        await supabase.auth.signOut();
+        if (active) router.replace("/");
+      }
+    }
+
+    void verifyPortalAccess();
+
+    return () => {
+      active = false;
+    };
+  }, [router]);
+
+  useEffect(() => {
+    if (!accessChecked || isAdministrator || !userId) return;
+
+    let active = true;
+    const supabase = createClient();
+
+    async function loadProfile() {
+      setLoadingProfile(true);
+      setError("");
+
+      try {
+        const { data: authData } = await supabase.auth.getUser();
+        const user = authData.user;
+
+        if (!user) return;
+
+        const { data: profileData, error: profileError } =
+          await supabase
+            .from("profiles")
+            .select("full_name, email")
+            .eq("id", user.id)
+            .maybeSingle()
+            .returns<{ full_name: string | null; email: string | null }>();
+
+        if (profileError) throw profileError;
+
+        const { data: directoryData, error: directoryError } =
+          await supabase
+            .from("member_directory")
+            .select(
+              "display_name, university, degree, study_year, specializations, photo_path, linkedin_url"
+            )
+            .eq("user_id", user.id)
+            .maybeSingle()
+            .returns<
+              {
+                display_name: string | null;
+                university: string | null;
+                degree: string | null;
+                study_year: string | null;
+                specializations: string[] | null;
+                photo_path: string | null;
+                linkedin_url: string | null;
+              }
+            >();
+
+        if (directoryError) throw directoryError;
+
+        if (!active) return;
+
+        const metadata = user.user_metadata || {};
+        const fullName =
+          profileData?.full_name || metadata.full_name || "";
+
+        setProfile({
+          fullName,
+          preferredName:
+            directoryData?.display_name ||
+            metadata.preferred_name ||
+            fullName.split(" ")[0] ||
+            "",
+          email: profileData?.email || user.email || "",
+          university:
+            directoryData?.university || metadata.university || "",
+          degree: directoryData?.degree || metadata.degree || "",
+          studyYear:
+            directoryData?.study_year || metadata.study_year || "",
+          specializations:
+            directoryData?.specializations?.join(", ") ||
+            metadata.specializations ||
+            "",
+          linkedinUrl: directoryData?.linkedin_url || "",
+        });
+
+        const photoPath = directoryData?.photo_path;
+
+        if (photoPath) {
+          const { data: photoData, error: photoError } =
+            await supabase.storage
+              .from("member-photos")
+              .createSignedUrl(photoPath, 3600);
+
+          if (photoError) {
+            console.error("Profile picture loading failed:", photoError);
+          }
+
+          if (active) setProfilePicture(photoData?.signedUrl ?? null);
+        }
+      } catch (err) {
+        console.error("Profile loading failed:", err);
+        if (active) setError("Unable to load your profile information.");
+      } finally {
+        if (active) setLoadingProfile(false);
+      }
+    }
+
+    void loadProfile();
+
+    return () => {
+      active = false;
+    };
+  }, [accessChecked, isAdministrator, userId]);
+
+  if (!accessChecked) {
+    return (
+      <main className="flex min-h-dvh items-center justify-center bg-[#f7f6f3] text-slate-600">
+        Checking membership access...
+      </main>
+    );
+  }
+
+  if (isAdministrator) {
+    return <AdminDashboard />;
+  }
+
+  function updateProfile(field: keyof StudentProfile, value: string) {
+    setProfile((current) => ({ ...current, [field]: value }));
+  }
+
+  async function handleSaveProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (!userId) return;
+
+    setSaving(true);
+    setMessage("");
+    setError("");
+
+    const supabase = createClient();
+
+    try {
+      const specializations = profile.specializations
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean);
+
+      const { error: saveError } = await (supabase as any)
+        .from("member_directory")
+        .upsert(
+          {
+            user_id: userId,
+            display_name: profile.preferredName.trim(),
+            university: profile.university.trim() || null,
+            degree: profile.degree.trim() || null,
+            study_year: profile.studyYear.trim() || null,
+            specializations,
+            linkedin_url: profile.linkedinUrl.trim() || null,
+          },
+          { onConflict: "user_id" }
+        );
+
+      if (saveError) throw saveError;
+
+      setMessage("Your profile has been saved successfully.");
+    } catch (err) {
+      console.error("Profile saving failed:", err);
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to save your profile."
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleProfilePictureChange(
+    event: ChangeEvent<HTMLInputElement>
   ) {
     const file = event.target.files?.[0];
-    if (!file) return;
 
-    if (!file.type.startsWith("image/")) {
-      alert("Please choose an image file.");
+    if (!file || !userId) return;
+
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setError("Please choose a JPEG, PNG, or WebP image.");
       event.target.value = "";
       return;
     }
 
     if (file.size > 2 * 1024 * 1024) {
-      alert("Please choose an image smaller than 2 MB.");
+      setError("Please choose an image smaller than 2 MB.");
       event.target.value = "";
       return;
     }
 
-    const reader = new FileReader();
+    setUploading(true);
+    setError("");
+    setMessage("");
 
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setProfilePicture(reader.result);
-      }
-    };
+    const supabase = createClient();
 
-    reader.readAsDataURL(file);
+    try {
+      const extension = file.name.split(".").pop()?.toLowerCase() || "jpg";
+      const photoPath = `${userId}/profile-${Date.now()}.${extension}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from("member-photos")
+        .upload(photoPath, file, {
+          upsert: true,
+          contentType: file.type,
+        });
+
+      if (uploadError) throw uploadError;
+
+      const { error: saveError } = await (supabase as any)
+        .from("member_directory")
+        .upsert(
+          {
+            user_id: userId,
+            display_name: profile.preferredName.trim() || profile.fullName,
+            university: profile.university.trim() || null,
+            degree: profile.degree.trim() || null,
+            study_year: profile.studyYear.trim() || null,
+            specializations: profile.specializations
+              .split(",")
+              .map((item) => item.trim())
+              .filter(Boolean),
+            linkedin_url: profile.linkedinUrl.trim() || null,
+            photo_path: photoPath,
+          },
+          { onConflict: "user_id" }
+        );
+
+      if (saveError) throw saveError;
+
+      const { data: photoData, error: signedUrlError } =
+        await supabase.storage
+          .from("member-photos")
+          .createSignedUrl(photoPath, 3600);
+
+      if (signedUrlError) throw signedUrlError;
+
+      setProfilePicture(photoData.signedUrl);
+      setMessage("Profile picture uploaded successfully.");
+    } catch (err) {
+      console.error("Profile picture upload failed:", err);
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to upload your profile picture."
+      );
+    } finally {
+      setUploading(false);
+      event.target.value = "";
+    }
   }
 
   return (
     <div className="min-h-screen bg-[#f7f6f3] text-slate-900">
       <div className="flex min-h-screen">
-        {/* Sidebar */}
-        <aside
-          className="hidden w-60 shrink-0 flex-col bg-gradient-to-b from-[#67231a] to-[#421711] text-white md:flex"
-        >
-          <div
-            className="flex h-24 items-center gap-3 border-b border-white/10 px-6"
-          >
+        <aside className="hidden w-60 shrink-0 flex-col bg-gradient-to-b from-[#67231a] to-[#421711] text-white md:flex">
+          <div className="flex h-24 items-center gap-3 border-b border-white/10 px-6">
             <Image
               src="/images/oaeg-logo.png"
               alt="OAEG logo"
@@ -114,7 +418,6 @@ export default function DashboardPage() {
               height={60}
               className="h-14 w-14 shrink-0 rounded-full object-contain"
             />
-
             <div>
               <p className="font-serif text-2xl font-bold">OAEG</p>
               <p className="text-sm text-white/70">Student Portal</p>
@@ -143,13 +446,9 @@ export default function DashboardPage() {
           </div>
         </aside>
 
-        {/* Right side */}
         <div className="min-w-0 flex-1">
-          {/* Top bar */}
           <header className="sticky top-0 z-20 flex min-h-20 items-center gap-4 border-b border-slate-200 bg-white px-5 md:px-8">
-
             <div className="flex min-w-0 items-center gap-3">
-
               <Icon name="chevronRight" className="h-6 w-6 text-slate-400" />
               <h1 className="truncate text-2xl font-semibold">{section}</h1>
             </div>
@@ -165,9 +464,9 @@ export default function DashboardPage() {
               </button>
 
               <div className="flex shrink-0 items-center gap-2">
-                <Avatar picture={profilePicture} name={profile.preferredName} />
+                <Avatar picture={profilePicture} name={profile.preferredName || profile.fullName} />
                 <span className="hidden font-semibold sm:block">
-                  {profile.preferredName}
+                  {profile.preferredName || profile.fullName}
                 </span>
                 <Icon
                   name="chevronDown"
@@ -177,7 +476,6 @@ export default function DashboardPage() {
             </div>
           </header>
 
-          {/* Mobile navigation */}
           <nav className="flex gap-2 overflow-x-auto bg-[#5c2118] px-3 py-2 text-white md:hidden">
             {navigation.map((item) => (
               <button
@@ -196,7 +494,6 @@ export default function DashboardPage() {
           </nav>
 
           <main className="mx-auto max-w-[1600px] space-y-6 p-5 lg:p-8">
-            {/* Dashboard: welcome message and all announcements */}
             {section === "Dashboard" && (
               <>
                 <section>
@@ -204,7 +501,7 @@ export default function DashboardPage() {
                     OAEG Student Chapter
                   </p>
                   <h2 className="mt-2 text-3xl font-bold tracking-tight md:text-4xl">
-                    Welcome back, {profile.preferredName} <span>👋</span>
+                    Welcome back, {profile.preferredName || "Member"} <span>👋</span>
                   </h2>
                   <p className="mt-2 text-slate-600">
                     Stay up to date with the latest OAEG news and announcements.
@@ -239,18 +536,11 @@ export default function DashboardPage() {
                         </p>
                       </article>
                     ))}
-
-                    {announcements.length === 0 && (
-                      <p className="py-6 text-sm text-slate-500">
-                        No announcements yet.
-                      </p>
-                    )}
                   </div>
                 </section>
               </>
             )}
 
-            {/* My profile */}
             {section === "My profile" && (
               <section className="space-y-5">
                 <PageHeading
@@ -258,74 +548,126 @@ export default function DashboardPage() {
                   description="Your personal, school, membership, and university details."
                 />
 
-                <div className="flex flex-wrap items-center gap-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-                  <Avatar
-                    picture={profilePicture}
-                    name={profile.preferredName}
-                    large
-                  />
+                {loadingProfile ? (
+                  <p className="py-8 text-center text-slate-500">
+                    Loading your profile...
+                  </p>
+                ) : (
+                  <>
+                    {message && (
+                      <p className="rounded-xl bg-green-50 p-4 text-sm text-green-700">
+                        {message}
+                      </p>
+                    )}
 
-                  <div>
-                    <p className="font-semibold">Profile picture</p>
-                    <p className="mt-1 text-sm text-slate-500">
-                      Choose an image file up to 2 MB.
-                    </p>
-                    <label
-                      htmlFor="profile-picture"
-                      className="mt-3 inline-block cursor-pointer rounded-lg bg-[#702216] px-4 py-2 text-sm font-medium text-white hover:bg-[#59190f]"
-                    >
-                      Upload picture
-                    </label>
-                    <input
-                      id="profile-picture"
-                      type="file"
-                      accept="image/*"
-                      onChange={handleProfilePictureChange}
-                      className="sr-only"
-                    />
-                  </div>
-                </div>
+                    {error && (
+                      <p className="rounded-xl bg-red-50 p-4 text-sm text-red-700">
+                        {error}
+                      </p>
+                    )}
 
-                <ProfileGroup
-                  title="Personal details"
-                  fields={[
-                    ["Full name", profile.fullName],
-                    ["Name with initials", profile.initialsName],
-                    ["Preferred name", profile.preferredName],
-                    ["Mobile number", profile.mobile],
-                    ["Email", profile.email],
-                  ]}
-                />
+                    <div className="flex flex-wrap items-center gap-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+                      <Avatar
+                        picture={profilePicture}
+                        name={profile.preferredName || profile.fullName}
+                        large
+                      />
 
-                <ProfileGroup
-                  title="School & membership"
-                  fields={[
-                    ["School admission number", profile.schoolAdmissionNumber],
-                    ["A/L examination year", profile.alYear],
-                    ["OAEG membership ID", profile.membershipId],
-                    ["Membership status", profile.membershipStatus],
-                  ]}
-                />
+                      <div>
+                        <p className="font-semibold">Profile picture</p>
+                        <p className="mt-1 text-sm text-slate-500">
+                          Choose a JPEG, PNG, or WebP image up to 2 MB.
+                        </p>
+                        <label
+                          htmlFor="profile-picture"
+                          className="mt-3 inline-block cursor-pointer rounded-lg bg-[#702216] px-4 py-2 text-sm font-medium text-white hover:bg-[#59190f]"
+                        >
+                          {uploading ? "Uploading..." : "Upload picture"}
+                        </label>
+                        <input
+                          id="profile-picture"
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          onChange={handleProfilePictureChange}
+                          disabled={uploading}
+                          className="sr-only"
+                        />
+                      </div>
+                    </div>
 
-                <ProfileGroup
-                  title="University details"
-                  fields={[
-                    ["University", profile.university],
-                    ["Degree programme", profile.degree],
-                    ["Current year / academic status", profile.studyYear],
-                    [
-                      "Specializations / areas of interest",
-                      profile.specializations,
-                    ],
-                  ]}
-                />
+                    <form onSubmit={handleSaveProfile} className="space-y-5">
+                      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+                        <h3 className="text-lg font-bold text-[#702216]">
+                          Personal details
+                        </h3>
+                        <div className="mt-5 grid gap-5 sm:grid-cols-2">
+                          <ProfileInput label="Full name" value={profile.fullName} disabled />
+                          <ProfileInput
+                            label="Preferred name / Display name"
+                            value={profile.preferredName}
+                            onChange={(value) => updateProfile("preferredName", value)}
+                          />
+                          <ProfileInput label="Email" value={profile.email} disabled />
+                        </div>
+                      </section>
+
+                      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+                        <h3 className="text-lg font-bold text-[#702216]">
+                          University details
+                        </h3>
+                        <div className="mt-5 grid gap-5 sm:grid-cols-2">
+                          <ProfileInput
+                            label="University"
+                            value={profile.university}
+                            placeholder="Enter your university"
+                            onChange={(value) => updateProfile("university", value)}
+                          />
+                          <ProfileInput
+                            label="Degree programme"
+                            value={profile.degree}
+                            placeholder="Enter your degree"
+                            onChange={(value) => updateProfile("degree", value)}
+                          />
+                          <ProfileInput
+                            label="Current year / Academic status"
+                            value={profile.studyYear}
+                            placeholder="e.g. 3rd year"
+                            onChange={(value) => updateProfile("studyYear", value)}
+                          />
+                          <ProfileInput
+                            label="Specializations / Areas of interest"
+                            value={profile.specializations}
+                            placeholder="Separate interests with commas"
+                            onChange={(value) => updateProfile("specializations", value)}
+                          />
+                          <div className="sm:col-span-2">
+                            <ProfileInput
+                              label="LinkedIn URL"
+                              value={profile.linkedinUrl}
+                              placeholder="https://www.linkedin.com/in/..."
+                              onChange={(value) => updateProfile("linkedinUrl", value)}
+                            />
+                          </div>
+                        </div>
+                      </section>
+
+                      <div className="flex justify-end">
+                        <button
+                          type="submit"
+                          disabled={saving || uploading}
+                          className="rounded-lg bg-[#702216] px-6 py-3 text-sm font-semibold text-white hover:bg-[#59190f] disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          {saving ? "Saving..." : "Save profile"}
+                        </button>
+                      </div>
+                    </form>
+                  </>
+                )}
               </section>
             )}
 
-            {/* Member directory: executive cards and member search */}
             {section === "Member directory" && <MemberDirectory />}
 
-            {/* Contributions */}
             {section === "My contributions" && (
               <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
                 <PageHeading
@@ -360,6 +702,36 @@ export default function DashboardPage() {
   );
 }
 
+function ProfileInput({
+  label,
+  value,
+  onChange,
+  placeholder,
+  disabled = false,
+}: {
+  label: string;
+  value: string;
+  onChange?: (value: string) => void;
+  placeholder?: string;
+  disabled?: boolean;
+}) {
+  return (
+    <div>
+      <label className="mb-2 block text-sm font-medium text-slate-600">
+        {label}
+      </label>
+      <input
+        type="text"
+        value={value}
+        placeholder={placeholder}
+        disabled={disabled}
+        onChange={(event) => onChange?.(event.target.value)}
+        className="w-full rounded-xl border border-slate-300 bg-[#faf9f6] px-4 py-3 text-sm outline-none focus:border-[#702216] focus:ring-2 focus:ring-[#702216]/15 disabled:bg-slate-100 disabled:text-slate-500"
+      />
+    </div>
+  );
+}
+
 function Avatar({
   picture,
   name,
@@ -387,31 +759,9 @@ function Avatar({
           className="h-full w-full object-cover"
         />
       ) : (
-        name.charAt(0).toUpperCase()
+        (name || "M").charAt(0).toUpperCase()
       )}
     </div>
-  );
-}
-
-function ProfileGroup({
-  title,
-  fields,
-}: {
-  title: string;
-  fields: [string, string][];
-}) {
-  return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-      <h3 className="text-lg font-bold text-[#702216]">{title}</h3>
-      <dl className="mt-5 grid gap-5 sm:grid-cols-2">
-        {fields.map(([label, value]) => (
-          <div key={label}>
-            <dt className="text-sm text-slate-500">{label}</dt>
-            <dd className="mt-1 font-medium">{value}</dd>
-          </div>
-        ))}
-      </dl>
-    </section>
   );
 }
 
@@ -503,3 +853,5 @@ function Icon({
       return null;
   }
 }
+
+
