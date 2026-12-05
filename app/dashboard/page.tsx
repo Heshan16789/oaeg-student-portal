@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "../../lib/supabase/client";
 import Image from "next/image";
 import MemberDirectory from "../../components/MemberDirectory";
+import PublishedAnnouncements from "../../components/PublishedAnnouncements";
 import AdminDashboard from "./admin/AdminDashboard";
 
 type Section =
@@ -43,28 +44,7 @@ const navigation: { label: Section; icon: string }[] = [
   { label: "My contributions", icon: "file" },
 ];
 
-const announcements = [
-  {
-    category: "MEMBERSHIP",
-    title: "Welcome to the OAEG Student Portal",
-    message:
-      "Use the portal to keep your profile up to date and stay connected with OAEG members.",
-    date: "17 Oct 2026",
-  },
-  {
-    category: "EVENT",
-    title: "Student Chapter Meetup",
-    message: "More details about the meetup will be shared soon.",
-    date: "Date to be announced",
-  },
-  {
-    category: "ANNOUNCEMENT",
-    title: "Call for Student Contributors",
-    message:
-      "Share articles, project highlights, or experiences for an upcoming newsletter.",
-    date: "Coming soon",
-  },
-];
+
 
 const contributions = [
   {
@@ -508,36 +488,7 @@ export default function DashboardPage() {
                   </p>
                 </section>
 
-                <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm md:p-6">
-                  <h2 className="text-xl font-bold">Announcements</h2>
-                  <p className="mt-1 text-sm text-slate-500">
-                    Latest updates from the OAEG Student Chapter.
-                  </p>
-
-                  <div className="mt-5 divide-y divide-slate-100">
-                    {announcements.map((item) => (
-                      <article
-                        key={item.title}
-                        className="py-5 first:pt-0 last:pb-0"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                          <span className="rounded-full bg-[#f8e6e4] px-3 py-1 text-xs font-semibold text-[#8d211b]">
-                            {item.category}
-                          </span>
-                          <span className="text-sm text-slate-500">
-                            {item.date}
-                          </span>
-                        </div>
-                        <h3 className="mt-3 text-lg font-semibold">
-                          {item.title}
-                        </h3>
-                        <p className="mt-2 text-sm leading-7 text-slate-600">
-                          {item.message}
-                        </p>
-                      </article>
-                    ))}
-                  </div>
-                </section>
+                <PublishedAnnouncements />
               </>
             )}
 
@@ -853,5 +804,6 @@ function Icon({
       return null;
   }
 }
+
 
 

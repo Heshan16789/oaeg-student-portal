@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "../../../lib/supabase/client";
+import AnnouncementManager from "../../../components/AnnouncementManager";
 
 type Application = {
   id: string;
@@ -768,6 +769,9 @@ export default function AdminDashboard() {
             </div>
           )}
         </section>
+
+        {/* Announcement Management */}
+        <AnnouncementManager />
       </div>
     </div>
   );

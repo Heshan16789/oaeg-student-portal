@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import { useEffect, useState } from "react";
@@ -53,13 +54,14 @@ type MemberDirectoryRow = {
   specializations: string[] | null;
   photo_path: string | null;
   linkedin_url: string | null;
+  email: string | null;
+  phone: string | null;
 };
 
 export function filterDirectory(
   members: DirectoryMember[],
   filters: DirectoryFilters
 ) {
-  // With no filters, show every member returned by Supabase.
   const matches = (value: string, query: string) =>
     query
       .trim()
@@ -93,7 +95,7 @@ export default function MemberDirectory() {
       const { data, error: fetchError } = await supabase
         .from("member_directory")
         .select(
-          "user_id, display_name, university, degree, study_year, specializations, photo_path, linkedin_url"
+          "user_id, display_name, university, degree, study_year, specializations, photo_path, linkedin_url, email, phone"
         )
         .order("display_name", { ascending: true })
         .returns<MemberDirectoryRow[]>();
@@ -133,8 +135,8 @@ export default function MemberDirectory() {
             degree: member.degree || "Not specified",
             studyYear: member.study_year || "",
             interests: member.specializations ?? [],
-            email: "",
-            phone: "",
+            email: member.email || "",
+            phone: member.phone || "",
             photoUrl,
             linkedinUrl: member.linkedin_url ?? undefined,
           };
@@ -167,10 +169,6 @@ export default function MemberDirectory() {
           <h2 className="mt-2 text-3xl font-bold text-[#681b18]">
             Member directory
           </h2>
-
-          <p className="mt-2 text-slate-600">
-            Meet the executive board or search for a fellow member.
-          </p>
 
           <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {filterFields.map((field) => (
@@ -213,12 +211,12 @@ export default function MemberDirectory() {
 
       <div className="w-full text-center">
         <h1 className="text-4xl font-bold text-slate-900">
-          {searching ? "Search results" : "Meet the Team"}
+          {searching ? "Search results" : "Meet the Members"}
         </h1>
 
         {!searching && (
           <p className="mt-3 text-lg text-slate-600">
-            Meet the approved members of the guild
+            Meet the members of the guild
           </p>
         )}
       </div>
@@ -327,6 +325,7 @@ function MemberCard({ member }: { member: DirectoryMember }) {
         <div>
           <p className="font-medium text-slate-800">{member.university}</p>
           <p className="mt-1 text-slate-500">{member.degree}</p>
+
           {member.studyYear && (
             <p className="mt-1 text-xs text-slate-500">
               {member.studyYear}
@@ -346,12 +345,38 @@ function MemberCard({ member }: { member: DirectoryMember }) {
             ))}
           </div>
         )}
+
+        {(member.email || member.phone) && (
+          <div className="mt-1 space-y-2 border-t border-slate-200 pt-3">
+            {member.email && (
+              <div className="flex items-start gap-2">
+                <span className="font-semibold text-[#702216]">Email:</span>
+                <a
+                  href={`mailto:${member.email}`}
+                  className="break-all text-slate-600 hover:text-[#702216] hover:underline"
+                >
+                  {member.email}
+                </a>
+              </div>
+            )}
+
+            {member.phone && (
+              <div className="flex items-start gap-2">
+                <span className="font-semibold text-[#702216]">Phone:</span>
+                <a
+                  href={`tel:${member.phone}`}
+                  className="text-slate-600 hover:text-[#702216] hover:underline"
+                >
+                  {member.phone}
+                </a>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </article>
   );
 }
-
-
 
 
 

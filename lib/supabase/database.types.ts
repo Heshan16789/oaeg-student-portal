@@ -29,6 +29,7 @@ export type Database = {
         };
         Relationships: [];
       };
+
       student_applications: {
         Row: {
           id: string;
@@ -71,6 +72,7 @@ export type Database = {
         };
         Relationships: [];
       };
+
       application_reviews: {
         Row: {
           id: string;
@@ -101,16 +103,81 @@ export type Database = {
         };
         Relationships: [];
       };
+
+      announcements: {
+        Row: {
+          id: string;
+          title: string;
+          slug: string;
+          excerpt: string;
+          content: string;
+          category:
+            | "NEWS"
+            | "EVENT"
+            | "OPPORTUNITY"
+            | "MEMBERSHIP"
+            | "ANNOUNCEMENT";
+          cover_image: string | null;
+          status: "draft" | "published";
+          published_at: string | null;
+          created_by: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          title: string;
+          slug: string;
+          excerpt: string;
+          content: string;
+          category?:
+            | "NEWS"
+            | "EVENT"
+            | "OPPORTUNITY"
+            | "MEMBERSHIP"
+            | "ANNOUNCEMENT";
+          cover_image?: string | null;
+          status?: "draft" | "published";
+          published_at?: string | null;
+          created_by: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          title?: string;
+          slug?: string;
+          excerpt?: string;
+          content?: string;
+          category?:
+            | "NEWS"
+            | "EVENT"
+            | "OPPORTUNITY"
+            | "MEMBERSHIP"
+            | "ANNOUNCEMENT";
+          cover_image?: string | null;
+          status?: "draft" | "published";
+          published_at?: string | null;
+          created_by?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
     };
+
     Views: Record<string, never>;
+
     Functions: {
       is_current_user_admin: {
         Args: Record<string, never>;
         Returns: boolean;
       };
     };
+
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
   };
 };
+
 
